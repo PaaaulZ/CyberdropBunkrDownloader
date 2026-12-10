@@ -67,7 +67,7 @@ def bunkr_get_items(soup, url, is_direct_link, options):
             album_name = soup.find('h1', {'class': 'truncate'})
 
         album_name = remove_illegal_chars(album_name.text)
-        items.append(get_real_download_url(url, True))
+        items.append(get_real_download_url(url, SUPPORTED_SITES.BUNKR, None))
     else:
         theItems = soup.find_all('div', {'class': 'theItem'})
         for theItem in theItems:
@@ -101,7 +101,7 @@ def prepare_download_items(items, is_direct_link, website, options, download_pat
 
         url_data = UrlData(item['url'])
 
-        if ((url_data.file_extension in options.extensions or len(options.extensions) == 0) and (item['url'][:item['url'].index('?') if '?' in item['url'] else len(item['url'])] not in already_downloaded_url)):
+        if ((url_data.file_extension.lower() in options.extensions or len(options.extensions) == 0) and (item['url'][:item['url'].index('?') if '?' in item['url'] else len(item['url'])] not in already_downloaded_url)):
             if options.only_export:
                 write_url_to_list(item['url'], download_path)
             else:
@@ -177,6 +177,9 @@ def get_items_list(url, options, is_last_page=True):
         is_direct_link = soup.find('div', {'id': 'videoContainer'})
         items = filester_get_items(soup, options, url if is_direct_link else None)
         album_name = remove_illegal_chars(soup.find('h1', {'class': 'folder-title'}).text) if not is_direct_link else None
+    else:
+        print(f"[-] Unsupported website")
+        return
 
     download_path = get_and_prepare_download_path(options.custom_path, album_name)
     already_downloaded_url = get_already_downloaded_urls(download_path)
@@ -278,8 +281,7 @@ def download(item_url, download_path, file_name=None):
     final_path = os.path.join(download_path, file_name)
 
     if os.path.exists(final_path):
-        file_name = f"{int(time.time())}_{file_name}"
-
+        final_path = os.path.join(download_path, f"{int(time.time())}_{file_name}")
 
     with global_session.get(item_url, stream=True, timeout=5) as r:
         print(f"\t[+] Downloading {item_url} ({file_name})")
@@ -346,7 +348,7 @@ def mark_url_as_downloaded(item_url, download_path):
     return
 
 def remove_illegal_chars(string):
-    return re.sub(r'[<>:"/\\|?*\']|[\0-\31]', "-", string).strip()
+    return re.sub(r'[<>:"/\\|?*\']|[\x00-\x1f]', "-", string).strip()
 
 def bunkr_get_real_url(file_id):
 
@@ -400,7 +402,7 @@ def main():
 
     global global_session
 
-    parser = argparse.ArgumentParser(sys.argv[1:])
+    parser = argparse.ArgumentParser()
 
     required_args = parser.add_mutually_exclusive_group(required=True)
     required_args.add_argument("-u", help="Url to fetch", type=str, default=None)
@@ -421,7 +423,8 @@ def main():
     global MAX_RETRIES
     MAX_RETRIES = args.r
 
-    options = Options(args.e.split(',') if args.e is not None else [], args.w, args.p, args.before, args.after)
+    extensions = ['.' + e.strip().lower().lstrip('.') for e in args.e.split(',') if e.strip()] if args.e else []
+    options = Options(extensions, args.w, args.p, args.before, args.after)
 
     if args.f is not None:
         with open(args.f, 'r', encoding='utf-8') as f:
